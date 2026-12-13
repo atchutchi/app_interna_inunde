@@ -32,6 +32,7 @@ export default async function Page({searchParams}:{searchParams:Promise<Record<s
    <div className="flex items-center gap-3"><Image src="/inunde/logo.png" alt="INUNDE" width={76} height={32} className="h-8 w-[76px] rounded bg-white object-contain p-1"/><div className="text-xs font-semibold uppercase tracking-widest text-[#5BE28C]">Tesouraria de entregas</div></div>
    <h1 className="mt-2 text-2xl font-bold sm:text-3xl">Controlo de depósitos</h1>
    <p className="mt-2 max-w-2xl text-sm text-[#D8DCE7]">Do registo no call center à confirmação no Orange Money. iComida, iEntrega e iLoja.</p>
+   {role==="admin"&&<Link href="/depositos/utilizadores" className="mt-3 inline-block text-sm underline">Gerir utilizadores</Link>}
    <form action={signOutOps}><button className="mt-3 text-sm underline">Terminar sessão</button></form>
   </header>
   {problem?<Card><CardContent className="p-5" role="alert">{problem} <Link className="underline" href="/depositos">Tentar novamente</Link></CardContent></Card>:<Depositos rows={rows} choices={choices} role={role} today={bissauday()} filters={f} />}

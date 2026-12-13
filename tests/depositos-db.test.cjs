@@ -7,7 +7,7 @@ test("PostgreSQL: roles, tenant, fee, partial receipt and unique Orange Money re
  const ids={t:"10000000-0000-4000-8000-000000000001",other:"10000000-0000-4000-8000-000000000002",call:"20000000-0000-4000-8000-000000000001",fin:"20000000-0000-4000-8000-000000000002",admin:"20000000-0000-4000-8000-000000000003",outsider:"20000000-0000-4000-8000-000000000004",legacy:"20000000-0000-4000-8000-000000000005",ops:"20000000-0000-4000-8000-000000000006",ceo:"20000000-0000-4000-8000-000000000007"};
  try{
  await db.exec(`create role anon; create role authenticated; create role service_role;
- create schema auth; create table auth.users(id uuid primary key);
+ create schema auth; create table auth.users(id uuid primary key, email text, email_confirmed_at timestamptz);
  create function auth.uid() returns uuid language sql stable as $$
  select nullif(current_setting('app.test_uid',true),'')::uuid $$;
  grant usage on schema auth to authenticated;
@@ -19,7 +19,7 @@ test("PostgreSQL: roles, tenant, fee, partial receipt and unique Orange Money re
  grant select,update on profiles to authenticated;
  create policy legacy_read on profiles for select to authenticated using (id=auth.uid());
  create policy legacy_update on profiles for update to authenticated using(id=auth.uid()) with check(id=auth.uid());
- insert into auth.users values ('${ids.call}'),('${ids.fin}'),('${ids.admin}'),('${ids.outsider}'),('${ids.legacy}'),('${ids.ops}'),('${ids.ceo}');
+ insert into auth.users(id) values ('${ids.call}'),('${ids.fin}'),('${ids.admin}'),('${ids.outsider}'),('${ids.legacy}'),('${ids.ops}'),('${ids.ceo}');
  insert into profiles (id,full_name,role) values ('${ids.call}','Teste','call_center'),('${ids.legacy}','Anterior','call_center');`);
  const legacyBefore=(await db.query("select tablename,policyname,cmd from pg_policies where tablename in ('profiles','call_center_tasks') order by tablename,policyname")).rows;
  await db.exec(readFileSync("supabase/rollouts/20261213_depositos_call_center.sql","utf8"));
@@ -83,6 +83,30 @@ test("PostgreSQL: roles, tenant, fee, partial receipt and unique Orange Money re
  assert.equal(historical.state,"Histórico");
  assert.equal(historical.missing,null);
  await db.exec("reset role");
+ await db.query("update auth.users set email=$1,email_confirmed_at=now() where id=$2",["legado@example.invalid",ids.legacy]);
+ await db.query("update auth.users set email=$1,email_confirmed_at=now() where id=$2",["admin@example.invalid",ids.admin]);
+ await db.query("update auth.users set email=$1,email_confirmed_at=now() where id=$2",["outra@example.invalid",ids.outsider]);
+ const setMember=(email,role,active)=>db.query("select ops_admin_set_member($1,$2,$3)",[email,role,active]);
+ await who(ids.call);
+ await assert.rejects(setMember("legado@example.invalid","finance",true),/reservado/);
+ await assert.rejects(db.query("select * from ops_admin_list_members()"),/reservado/);
+ await who(ids.admin);
+ await assert.rejects(setMember("admin@example.invalid","finance",true),/não pode/);
+ await assert.rejects(setMember("legado@example.invalid","admin",true),/não pode/);
+ await assert.rejects(setMember("outra@example.invalid","finance",true),/não pode/);
+ await assert.rejects(setMember("inexistente@example.invalid","call_center",true),/não confirmada/);
+ await setMember("  LEGADO@example.invalid  ","finance",true);
+ assert.ok((await db.query("select * from ops_admin_list_members()")).rows.some(r=>r.email==="legado@example.invalid"&&r.role==="finance"&&r.active));
+ await who(ids.legacy);
+ assert.equal((await report(o)).state,"Confirmado");
+ await who(ids.admin);
+ await setMember("legado@example.invalid","call_center",false);
+ assert.ok((await db.query("select * from ops_admin_list_members()")).rows.some(r=>r.email==="legado@example.invalid"&&r.role==="finance"&&!r.active));
+ await who(ids.legacy);
+ assert.equal(await report(o),undefined);
+ await db.exec("reset role");
+ assert.equal((await db.query("select count(*) n from ops_member_changes")).rows[0].n,2);
+ assert.equal((await db.query("select role from profiles where id=$1",[ids.legacy])).rows[0].role,"call_center");
  await db.exec("set role anon");
  await assert.rejects(db.query("select * from ops_deposit_report"),/permission denied/);
  }finally{await db.close();}

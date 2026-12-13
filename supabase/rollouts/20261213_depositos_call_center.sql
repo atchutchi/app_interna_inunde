@@ -184,4 +184,64 @@ revoke all on function public.ops_confirm_deposit(uuid,integer,text) from public
 grant execute on function public.ops_deposit_tenant(text[]), public.ops_save_choice(text,text,integer,boolean,text),
  public.ops_create_deposit_order(text,text,text,date,uuid,uuid,uuid,uuid,uuid,integer,integer),
  public.ops_confirm_deposit(uuid,integer,text) to authenticated;
+-- Account lifecycle stays in Supabase Authentication; this manages only this module.
+create table public.ops_member_changes (
+ id uuid primary key default gen_random_uuid(),
+ tenant_id uuid not null references public.ops_units,
+ actor_id uuid not null,
+ member_id uuid not null,
+ before_role text,
+ before_active boolean,
+ after_role text not null,
+ after_active boolean not null,
+ changed_at timestamptz not null default now()
+);
+alter table public.ops_member_changes enable row level security;
+revoke all on public.ops_member_changes from public,anon,authenticated;
+grant select on public.ops_member_changes to service_role;
+
+create function public.ops_admin_set_member(p_email text,p_role text,p_active boolean)
+returns void language plpgsql security definer set search_path='' as $$
+declare tid uuid; uid uuid; n bigint; prior public.ops_members;
+begin
+ select tenant_id into tid from public.ops_members where user_id=auth.uid() and active and role='admin' for share;
+ if tid is null then raise exception 'Acesso reservado a Admin.'; end if;
+ if p_role is null or p_role not in ('call_center','finance') or p_active is null
+   or p_email is null or length(btrim(p_email)) not between 3 and 254 then
+   raise exception 'Esta conta não pode ser gerida neste painel.';
+ end if;
+ perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtext('inunde-ops-member'),pg_catalog.hashtext(lower(btrim(p_email))));
+ select count(*),min(u.id::text)::uuid into n,uid from auth.users u
+   where lower(u.email)=lower(btrim(p_email)) and u.email_confirmed_at is not null;
+ if n<>1 then raise exception 'Conta de início de sessão não confirmada.'; end if;
+ if uid=auth.uid() then raise exception 'Esta conta não pode ser gerida neste painel.'; end if;
+ select * into prior from public.ops_members where user_id=uid for update;
+ if found then
+   if prior.tenant_id<>tid or prior.role not in ('call_center','finance') then
+     raise exception 'Esta conta não pode ser gerida neste painel.';
+   end if;
+   if prior.active=p_active and (not p_active or prior.role=p_role) then return; end if;
+   if not p_active then p_role:=prior.role; end if;
+   update public.ops_members set role=p_role,active=p_active where user_id=uid and tenant_id=tid;
+ else
+   if not p_active then raise exception 'Conta não registada nesta equipa.'; end if;
+   insert into public.ops_members(user_id,tenant_id,role,active) values(uid,tid,p_role,true);
+ end if;
+ insert into public.ops_member_changes(tenant_id,actor_id,member_id,before_role,before_active,after_role,after_active)
+ values(tid,auth.uid(),uid,prior.role,prior.active,p_role,p_active);
+end $$;
+
+create function public.ops_admin_list_members()
+returns table(email text,role text,active boolean) language plpgsql stable security definer set search_path='' as $$
+declare tid uuid;
+begin
+ tid:=public.ops_deposit_tenant(array['admin']);
+ if tid is null then raise exception 'Acesso reservado a Admin.'; end if;
+ return query select u.email::text,m.role,m.active from public.ops_members m
+ join auth.users u on u.id=m.user_id where m.tenant_id=tid and m.role in ('call_center','finance')
+ order by u.email;
+end $$;
+revoke all on function public.ops_admin_set_member(text,text,boolean),public.ops_admin_list_members() from public,anon,authenticated;
+grant execute on function public.ops_admin_set_member(text,text,boolean),public.ops_admin_list_members() to authenticated;
+
 commit;
