@@ -34,6 +34,7 @@ interface NavItem {
 const NAV_ITEMS: NavItem[] = [
   { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
   { href: "/finance", label: "Financeiro", icon: DollarSign },
+  { href: "/depositos", label: "Depósitos", icon: DollarSign },
   { href: "/operations/deliveries", label: "Operações", icon: Package },
   { href: "/call-center", label: "Call Center", icon: PhoneCall },
   { href: "/riders", label: "Motoboys", icon: Bike },

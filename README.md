@@ -315,3 +315,7 @@ O primeiro super app da Guiné-Bissau com as verticais **iComida** (food deliver
 <div align="center">
   <sub>INUNDE OPS — Construído com foco em qualidade, segurança e escalabilidade · INUNDE SARL © 2026</sub>
 </div>
+
+
+### Depósitos de entregas
+O módulo /depositos regista pedidos iComida, iEntrega e iLoja e separa o lançamento da confirmação Orange Money. Inclui catálogo, relatórios por período e CSV. Aplicar a migração de Supabase a um ambiente autenticado antes de usar. Nunca versionar dados operacionais, importações ou credenciais neste repositório.

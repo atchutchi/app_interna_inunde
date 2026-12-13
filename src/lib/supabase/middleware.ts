@@ -35,7 +35,7 @@ export async function updateSession(request: NextRequest) {
   const isPublicRoute = publicRoutes.some((route) => pathname.startsWith(route));
 
   // Protect dashboard routes
-  const isDashboardRoute = pathname.startsWith("/dashboard") || pathname.startsWith("/finance") || pathname.startsWith("/operations") || pathname.startsWith("/call-center") || pathname.startsWith("/riders") || pathname.startsWith("/partners") || pathname.startsWith("/reports") || pathname.startsWith("/settings") || pathname.startsWith("/hr");
+  const isDashboardRoute = pathname.startsWith("/dashboard") || pathname === "/depositos" || pathname.startsWith("/depositos/") || pathname.startsWith("/finance") || pathname.startsWith("/operations") || pathname.startsWith("/call-center") || pathname.startsWith("/riders") || pathname.startsWith("/partners") || pathname.startsWith("/reports") || pathname.startsWith("/settings") || pathname.startsWith("/hr");
 
   // Protect rider portal
   const isRiderRoute = pathname.startsWith("/my-");
