@@ -4,7 +4,7 @@ const {readFileSync}=require("node:fs");
 test("PostgreSQL: roles, tenant, fee, partial receipt and unique Orange Money reference",{skip:!process.env.INUNDE_PGLITE_PATH},async()=>{
  const {PGlite}=require(process.env.INUNDE_PGLITE_PATH);
  const db=new PGlite();
- const ids={t:"10000000-0000-4000-8000-000000000001",other:"10000000-0000-4000-8000-000000000002",call:"20000000-0000-4000-8000-000000000001",fin:"20000000-0000-4000-8000-000000000002",admin:"20000000-0000-4000-8000-000000000003",outsider:"20000000-0000-4000-8000-000000000004",legacy:"20000000-0000-4000-8000-000000000005"};
+ const ids={t:"10000000-0000-4000-8000-000000000001",other:"10000000-0000-4000-8000-000000000002",call:"20000000-0000-4000-8000-000000000001",fin:"20000000-0000-4000-8000-000000000002",admin:"20000000-0000-4000-8000-000000000003",outsider:"20000000-0000-4000-8000-000000000004",legacy:"20000000-0000-4000-8000-000000000005",ops:"20000000-0000-4000-8000-000000000006",ceo:"20000000-0000-4000-8000-000000000007"};
  try{
  await db.exec(`create role anon; create role authenticated; create role service_role;
  create schema auth; create table auth.users(id uuid primary key);
@@ -19,7 +19,7 @@ test("PostgreSQL: roles, tenant, fee, partial receipt and unique Orange Money re
  grant select,update on profiles to authenticated;
  create policy legacy_read on profiles for select to authenticated using (id=auth.uid());
  create policy legacy_update on profiles for update to authenticated using(id=auth.uid()) with check(id=auth.uid());
- insert into auth.users values ('${ids.call}'),('${ids.fin}'),('${ids.admin}'),('${ids.outsider}'),('${ids.legacy}');
+ insert into auth.users values ('${ids.call}'),('${ids.fin}'),('${ids.admin}'),('${ids.outsider}'),('${ids.legacy}'),('${ids.ops}'),('${ids.ceo}');
  insert into profiles (id,full_name,role) values ('${ids.call}','Teste','call_center'),('${ids.legacy}','Anterior','call_center');`);
  const legacyBefore=(await db.query("select tablename,policyname,cmd from pg_policies where tablename in ('profiles','call_center_tasks') order by tablename,policyname")).rows;
  await db.exec(readFileSync("supabase/rollouts/20261213_depositos_call_center.sql","utf8"));
@@ -28,7 +28,7 @@ test("PostgreSQL: roles, tenant, fee, partial receipt and unique Orange Money re
  assert.equal((await db.query("select count(*) n from pg_trigger where tgrelid='public.profiles'::regclass and not tgisinternal")).rows[0].n,0);
  await db.exec(`insert into ops_units values ('${ids.t}','INUNDE teste'),('${ids.other}','Isolado');
  insert into ops_members(user_id,tenant_id,role) values ('${ids.call}','${ids.t}','call_center'),('${ids.fin}','${ids.t}','finance'),
- ('${ids.admin}','${ids.t}','admin'),('${ids.outsider}','${ids.other}','finance');`);
+ ('${ids.admin}','${ids.t}','admin'),('${ids.outsider}','${ids.other}','finance'),('${ids.ops}','${ids.t}','operations'),('${ids.ceo}','${ids.t}','ceo');`);
  async function who(uid){await db.exec("reset role");await db.query("select set_config('app.test_uid',$1,false)",[uid]);await db.exec("set role authenticated");}
  const pick=async(kind,label,fee=null)=>(await db.query("select ops_save_choice($1,$2,$3,true) as id",[kind,label,fee])).rows[0].id;
  const make=async(uid,choices)=>{await who(uid);return (await db.query("select ops_create_deposit_order('icomida','fora_app','rider_om','2026-07-01',$1,null,$2,$3,$4,750,1750) as id",choices)).rows[0].id};
@@ -48,6 +48,15 @@ test("PostgreSQL: roles, tenant, fee, partial receipt and unique Orange Money re
  assert.equal((await report(o)).transfer_fee,50);
  assert.equal((await report(o)).sender_cost,1925);
  await assert.rejects(check(o2,1875,"TESTE2"),/pessoa diferente/);
+ const byCall=await make(ids.call,choices);
+ await who(ids.admin);
+ await check(byCall,1875,"VERIFICADO-ADMIN");
+ assert.equal((await report(byCall)).state,"Confirmado");
+ for(const uid of [ids.ops,ids.ceo]){
+   await assert.rejects(make(uid,choices),/Acesso insuficiente/);
+   await assert.rejects(check(o,1875,"NAO-PERMITIDO"),/Acesso insuficiente/);
+ }
+ await assert.rejects(make(ids.fin,choices),/Acesso insuficiente/);
  await who(ids.call);
  await assert.rejects(db.query("update ops_members set role='finance' where user_id=$1",[ids.call]),/permission denied/);
  await db.query("update profiles set full_name='Depois' where id=$1",[ids.call]);

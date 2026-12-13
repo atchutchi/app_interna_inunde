@@ -117,7 +117,7 @@ create function public.ops_create_deposit_order(p_service text,p_channel text,p_
 returns uuid language plpgsql security definer set search_path='' as $$
 declare tid uuid; out_id uuid; tariff integer; n_partner text; n_pickup text; n_place text; n_zone text; n_rider text;
 begin
- tid:=public.ops_deposit_tenant(array['admin','ceo','call_center','operations']);
+ tid:=public.ops_deposit_tenant(array['admin','call_center']);
  if tid is null then raise exception 'Acesso insuficiente.'; end if;
  if p_day is null or p_day > (now() at time zone 'Africa/Bissau')::date then raise exception 'Data inválida.'; end if;
  if p_settlement is null or p_settlement not in ('rider_om','no_rider_deposit') then raise exception 'Método de depósito inválido.'; end if;
@@ -144,7 +144,7 @@ create function public.ops_confirm_deposit(p_order uuid,p_amount integer,p_refer
 language plpgsql security definer set search_path='' as $$
 declare tid uuid; out_id uuid; current_order public.ops_deposit_orders; ref text; received bigint;
 begin
- tid:=public.ops_deposit_tenant(array['admin','ceo','finance']);
+ tid:=public.ops_deposit_tenant(array['admin','finance']);
  if tid is null then raise exception 'Acesso insuficiente.'; end if;
  select * into current_order from public.ops_deposit_orders where id=p_order and tenant_id=tid for update;
  if not found or current_order.history_key is not null or current_order.settlement is distinct from 'rider_om' then raise exception 'Entrega não disponível para confirmação.'; end if;

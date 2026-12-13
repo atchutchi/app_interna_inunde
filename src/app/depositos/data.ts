@@ -7,8 +7,8 @@ export type Row={id:string;day:string;service:string|null;channel:string|null;pa
 const periods=["day","week","month","year"];
 const services=["icomida","ientrega","iloja","historico"];
 export const readRoles=["admin","ceo","finance","call_center","operations","auditor"];
-export const entryRoles=["admin","ceo","call_center","operations"];
-export const financeRoles=["admin","ceo","finance"];
+export const entryRoles=["admin","call_center"];
+export const financeRoles=["admin","finance"];
 export const catalogRoles=["admin","ceo","operations"];
 export function bissauday(){return new Intl.DateTimeFormat("sv-SE",{timeZone:"Africa/Bissau"}).format(new Date());}
 export function normalize(raw:URLSearchParams){

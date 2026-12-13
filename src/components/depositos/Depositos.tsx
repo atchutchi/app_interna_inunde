@@ -129,8 +129,8 @@ function ActivityTable({rows,finance=false}:{rows:Row[];finance?:boolean}){
 }
 export function Depositos({rows,choices,role,today,filters}:{rows:Row[];choices:Choice[];role:string;today:string;filters:ReturnType<typeof normalize>}){
  const extended=["admin","ceo","operations"].includes(role);
- const call=extended||role==="call_center";
- const finance=["admin","ceo","finance"].includes(role);
+ const call=["admin","call_center"].includes(role);
+ const finance=["admin","finance"].includes(role);
  const unchecked=rows.filter(r=>r.state==="A conferir");
  const pending=rows.filter(r=>["Não encontrado","Parcial"].includes(r.state)&&Number(r.missing)>0);
  const balance=new Map<string,number>();
@@ -152,10 +152,12 @@ export function Depositos({rows,choices,role,today,filters}:{rows:Row[];choices:
  <Tabs defaultValue={filters.period==="day"?(call?"registo":finance?"finance":"report"):"report"} key={query}>
  <TabsList className="flex h-auto w-full flex-wrap justify-start gap-1">
  {call&&<TabsTrigger value="registo"><Package className="mr-1 h-4 w-4"/> Call center</TabsTrigger>}
+ {!call&&extended&&<TabsTrigger value="catalogo">Catálogo</TabsTrigger>}
  {finance&&<TabsTrigger value="finance"><ClipboardCheck className="mr-1 h-4 w-4"/> Finanças</TabsTrigger>}
  <TabsTrigger value="report">Relatórios</TabsTrigger><TabsTrigger value="tarifas"><Banknote className="mr-1 h-4 w-4"/> Tarifas</TabsTrigger>
  </TabsList>
  {call&&<TabsContent value="registo"><Register today={today} choices={choices} extended={extended}/></TabsContent>}
+ {!call&&extended&&<TabsContent value="catalogo"><Card><CardHeader><CardTitle>Adicionar ao catálogo</CardTitle></CardHeader><CardContent><ChoiceEditor extended/></CardContent></Card></TabsContent>}
  {finance&&<TabsContent value="finance" className="space-y-4">
  <Card><CardHeader><CardTitle>Valores por regularizar no período</CardTitle></CardHeader><CardContent className="flex flex-wrap gap-3">
  {balance.size?Array.from(balance).sort((a,b)=>b[1]-a[1]).map(([r,n])=><Badge key={r} variant="outline">{r}: {cfa(n)}</Badge>):<span className="text-sm text-muted-foreground">Sem pendências neste filtro.</span>}
