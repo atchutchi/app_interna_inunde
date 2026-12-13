@@ -30,12 +30,22 @@ export async function updateSession(request: NextRequest) {
 
   const { pathname } = request.nextUrl;
 
+  const isDepositRoute = pathname === "/depositos" || pathname.startsWith("/depositos/");
+  if (isDepositRoute) {
+    if (!user && pathname !== "/depositos/login") {
+      if (pathname === "/depositos/export") return new NextResponse("Acesso insuficiente", { status: 403 });
+      const url = request.nextUrl.clone();
+      url.pathname = "/depositos/login"; url.search = "";
+      return NextResponse.redirect(url);
+    }
+    return supabaseResponse;
+  }
   // Public routes — no auth required
   const publicRoutes = ["/login", "/forgot-password"];
   const isPublicRoute = publicRoutes.some((route) => pathname.startsWith(route));
 
   // Protect dashboard routes
-  const isDashboardRoute = pathname.startsWith("/dashboard") || pathname === "/depositos" || pathname.startsWith("/depositos/") || pathname.startsWith("/finance") || pathname.startsWith("/operations") || pathname.startsWith("/call-center") || pathname.startsWith("/riders") || pathname.startsWith("/partners") || pathname.startsWith("/reports") || pathname.startsWith("/settings") || pathname.startsWith("/hr");
+  const isDashboardRoute = pathname.startsWith("/dashboard") || pathname.startsWith("/finance") || pathname.startsWith("/operations") || pathname.startsWith("/call-center") || pathname.startsWith("/riders") || pathname.startsWith("/partners") || pathname.startsWith("/reports") || pathname.startsWith("/settings") || pathname.startsWith("/hr");
 
   // Protect rider portal
   const isRiderRoute = pathname.startsWith("/my-");

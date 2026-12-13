@@ -2,7 +2,7 @@ import "server-only";
 import { createClient } from "@/lib/supabase/server";
 import { periodBounds } from "@/lib/depositos.mjs";
 import type { SupabaseClient } from "@supabase/supabase-js";
-export type Choice={id:string;kind:"partner"|"pickup"|"place"|"zone"|"rider";label:string;fee:number|null;active:boolean};
+export type Choice={id:string;kind:"partner"|"pickup"|"place"|"zone"|"rider";label:string;fee:number|null;active:boolean;phone?:string};
 export type Row={id:string;day:string;service:string|null;channel:string|null;partner:string;pickup:string|null;place:string;zone:string|null;rider:string;delivery_fee:number;base:number|null;om_fee:number|null;transfer_fee:number|null;sender_cost:number|null;expected:number|null;received:number|null;missing:number|null;excess:number|null;state:string};
 const periods=["day","week","month","year"];
 const services=["icomida","ientrega","iloja","historico"];
@@ -23,9 +23,9 @@ export async function access(){
  const typed=await createClient();
  const {data:{user}}=await typed.auth.getUser();
  const db=typed as unknown as SupabaseClient;
- if(!user)return {db,role:""};
- const {data}=await db.from("profiles").select("role,status").eq("id",user.id).maybeSingle();
- return {db,role:data?.status==="active"?String(data.role):""};
+ if(!user)return {db,role:"",signedIn:false};
+ const {data}=await db.from("ops_members").select("role,active").eq("user_id",user.id).maybeSingle();
+ return {db,role:data?.active?String(data.role):"",signedIn:true};
 }
 export async function loadRows(db:SupabaseClient,filters:ReturnType<typeof normalize>){
  const rows:Row[]=[];

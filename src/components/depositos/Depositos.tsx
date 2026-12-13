@@ -8,13 +8,13 @@ import {Card,CardContent,CardHeader,CardTitle} from "@/components/ui/card";
 import {Tabs,TabsContent,TabsList,TabsTrigger} from "@/components/ui/tabs";
 import {Table,TableBody,TableCell,TableHead,TableHeader,TableRow} from "@/components/ui/table";
 import {Select,SelectContent,SelectItem,SelectTrigger,SelectValue} from "@/components/ui/select";
-import {saveChoice,saveOrder,confirmDeposit,type Result} from "@/app/(dashboard)/depositos/actions";
-import type {Choice,Row,normalize} from "@/app/(dashboard)/depositos/data";
+import {saveChoice,saveOrder,confirmDeposit,type Result} from "@/app/depositos/actions";
+import type {Choice,Row,normalize} from "@/app/depositos/data";
 import {quote,rates} from "@/lib/depositos.mjs";
 
 const services=[["icomida","iComida"],["ientrega","iEntrega"],["iloja","iLoja"]];
 const labels:Record<string,string>=Object.fromEntries(services);
-const states=["Pendente","Não encontrado","Parcial","Confirmado","Excedente","Sem depósito do motoboy","Histórico"];
+const states=["A conferir","Não encontrado","Parcial","Confirmado","Excedente","Sem depósito do motoboy","Histórico"];
 const f=new Intl.NumberFormat("pt-PT");
 const cfa=(x:number|null)=>x===null?"—":f.format(x)+" FCFA";
 const current:Result={message:""};
@@ -39,6 +39,7 @@ function ChoiceEditor({extended}:{extended:boolean}){
    {extended&&<><option value="zone">Zona</option><option value="rider">Motoboy</option></>}
   </select></Field>
   <Field label="Nome"><Input name="label" required maxLength={100}/></Field>
+  {kind==="rider"&&<Field label="Telefone, opcional"><Input name="phone" type="tel" autoComplete="off" placeholder="+245…" maxLength={24}/></Field>}
   {kind==="zone"&&<Field label="Taxa sugerida (FCFA)"><Input name="fee" type="number" step={1} min={0} max={2000000}/></Field>}
   {kind==="rider"||kind==="zone"?<Field label="Disponibilidade"><select name="active" className="h-10 w-full rounded-md border bg-background px-2"><option value="on">Disponível</option><option value="off">Indisponível</option></select></Field>:<input type="hidden" name="active" value="on"/>}
   </div>
@@ -50,6 +51,8 @@ function Register({choices,today,extended}:{choices:Choice[];today:string;extend
  const [settlement,setSettlement]=useState("rider_om");
  const deposit=settlement==="rider_om";
  const [fee,setFee]=useState("");
+ const [rider,setRider]=useState("");
+ const phone=choices.find(c=>c.id===rider)?.phone;
  const [service,setService]=useState("icomida");
  const [state,action,busy]=useActionState(saveOrder,current);
  const q=quote(Number(base));
@@ -71,16 +74,16 @@ function Register({choices,today,extended}:{choices:Choice[];today:string;extend
     <Field label={service==="icomida"?"Levantamento (por defeito: restaurante)":"Local de levantamento"}><Pick key={service} name="pickup" options={list("pickup")} required={service!=="icomida"}/></Field>
     <Field label="Destino"><Pick name="place" options={list("place")}/></Field>
     <Field label="Zona"><Pick name="zone" options={list("zone")} changed={id=>setFee(String(choices.find(c=>c.id===id)?.fee??""))}/></Field>
-    <Field label="Motoboy disponível"><Pick name="rider" options={list("rider")}/></Field>
+    <Field label="Motoboy disponível"><Pick name="rider" options={list("rider")} changed={setRider}/>{phone&&<a className="block underline" href={"tel:"+phone}>{phone}</a>}</Field>
     <Field label="Taxa de entrega (FCFA)"><Input name="fee" type="number" min={0} max={2000000} step={1} required value={fee} onChange={e=>setFee(e.target.value)}/></Field>
     <Field label="Conferência"><select name="settlement" value={settlement} onChange={e=>setSettlement(e.target.value)} className="h-10 w-full rounded-md border bg-background px-2"><option value="rider_om">Motoboy vai depositar</option><option value="no_rider_deposit">Sem depósito do motoboy</option></select></Field>
     {deposit&&<Field label="Montante base para depósito (FCFA)"><Input name="base" type="number" min={1} max={2000000} step={1} required value={base} onChange={e=>setBase(e.target.value)}/></Field>}
    </div>
    {deposit&&q&&<dl className="grid gap-3 rounded-xl bg-[#F7F8FA] p-4 text-sm sm:grid-cols-2" aria-live="polite">
-    <div><dt>Tarifa Orange Money por escalão</dt><dd className="font-semibold">{cfa(q.fee)}</dd></div>
+    <div><dt>Cobertura de levantamento (regra INUNDE)</dt><dd className="font-semibold">{cfa(q.fee)}</dd></div>
     <div><dt>A conferir na conta INUNDE</dt><dd className="font-semibold">{cfa(q.total)}</dd></div>
-    <div><dt>Cobrança de envio</dt><dd className="font-semibold">{cfa(q.transferFee)}</dd></div>
-    <div><dt>Custo total do remetente</dt><dd className="font-semibold">{cfa(q.senderCost)}</dd></div>
+    <div><dt>Custo de envio estimado</dt><dd className="font-semibold">{cfa(q.transferFee)}</dd></div>
+    <div><dt>Total estimado do remetente</dt><dd className="font-semibold">{cfa(q.senderCost)}</dd></div>
    </dl>}
    <Button disabled={!ready||(deposit&&!q)||busy} className={green}>{busy?"A guardar…":"Registar entrega"}</Button><Notice state={state}/>
   </form>
@@ -128,7 +131,8 @@ export function Depositos({rows,choices,role,today,filters}:{rows:Row[];choices:
  const extended=["admin","ceo","operations"].includes(role);
  const call=extended||role==="call_center";
  const finance=["admin","ceo","finance"].includes(role);
- const pending=rows.filter(r=>["Pendente","Não encontrado","Parcial"].includes(r.state));
+ const unchecked=rows.filter(r=>r.state==="A conferir");
+ const pending=rows.filter(r=>["Não encontrado","Parcial"].includes(r.state)&&Number(r.missing)>0);
  const balance=new Map<string,number>();
  for(const row of pending)balance.set(row.rider,(balance.get(row.rider)??0)+(row.missing??0));
  const sum=(key:"delivery_fee"|"expected"|"received"|"missing"|"excess")=>rows.reduce((n,r)=>n+(r[key]??0),0);
@@ -155,17 +159,17 @@ export function Depositos({rows,choices,role,today,filters}:{rows:Row[];choices:
  {finance&&<TabsContent value="finance" className="space-y-4">
  <Card><CardHeader><CardTitle>Valores por regularizar no período</CardTitle></CardHeader><CardContent className="flex flex-wrap gap-3">
  {balance.size?Array.from(balance).sort((a,b)=>b[1]-a[1]).map(([r,n])=><Badge key={r} variant="outline">{r}: {cfa(n)}</Badge>):<span className="text-sm text-muted-foreground">Sem pendências neste filtro.</span>}
- </CardContent></Card><Card><ActivityTable rows={pending} finance/></Card></TabsContent>}
+ </CardContent></Card><Card><CardHeader><CardTitle>A conferir pela equipa de Finanças</CardTitle></CardHeader><ActivityTable rows={unchecked} finance/></Card><Card><CardHeader><CardTitle>Verificados, por regularizar</CardTitle></CardHeader><ActivityTable rows={pending} finance/></Card></TabsContent>}
  <TabsContent value="report" className="space-y-4">
- <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
- {([["Entregas",String(rows.length)],["Taxas de entrega",cfa(sum("delivery_fee"))],["Esperado na conta",cfa(sum("expected"))],["Recebido",cfa(sum("received"))],["Por regularizar",cfa(sum("missing"))]]).map(([k,v])=><Card key={k}><CardContent className="px-4 py-4"><p className="text-xs font-medium text-muted-foreground">{k}</p><p className="mt-1 text-lg font-bold tabular-nums">{v}</p></CardContent></Card>)}
+ <div className="grid grid-cols-2 gap-3 lg:grid-cols-6">
+ {([["Entregas",String(rows.length)],["Taxas de entrega",cfa(sum("delivery_fee"))],["Esperado na conta",cfa(sum("expected"))],["Recebido",cfa(sum("received"))],["A conferir",String(unchecked.length)],["Por regularizar",cfa(sum("missing"))]]).map(([k,v])=><Card key={k}><CardContent className="px-4 py-4"><p className="text-xs font-medium text-muted-foreground">{k}</p><p className="mt-1 text-lg font-bold tabular-nums">{v}</p></CardContent></Card>)}
  </div>
  <Card><CardHeader><div className="flex flex-wrap items-center justify-between gap-3"><CardTitle>Relatório de entregas e depósitos</CardTitle>
  <Button asChild variant="outline"><a href={"/depositos/export?"+query}><Download className="mr-2 h-4 w-4"/> CSV para Excel</a></Button></div>
  <p className="text-sm text-muted-foreground">O histórico sem prova de depósito conta para entregas, mas não gera dívidas. Excedentes: {cfa(sum("excess"))}.</p></CardHeader><ActivityTable rows={rows}/></Card>
  </TabsContent>
- <TabsContent value="tarifas"><Card><CardHeader><CardTitle>Orange Money · escalões de tarifa</CardTitle>
- <p className="text-sm text-muted-foreground">Acrescenta-se a tarifa ao montante base. A cobrança de envio de 50 FCFA aparece à parte e não conta como valor em falta na INUNDE.</p></CardHeader>
+ <TabsContent value="tarifas"><Card><CardHeader><CardTitle>Orange Money · escalões de levantamento</CardTitle>
+ <p className="text-sm text-muted-foreground">A INUNDE soma a cobertura de levantamento à base. A previsão de 50 FCFA de envio só se aplica a transferências nacionais entre 500 e 1.500.000 FCFA e não é valor em falta na conta INUNDE.</p></CardHeader>
  <Table><TableHeader><TableRow><TableHead>Mínimo</TableHead><TableHead>Máximo</TableHead><TableHead>Tarifa</TableHead></TableRow></TableHeader><TableBody>{rates.map(([min,max,fee])=><TableRow key={min}><TableCell>{cfa(min)}</TableCell><TableCell>{cfa(max)}</TableCell><TableCell>{cfa(fee)}</TableCell></TableRow>)}</TableBody></Table>
  </Card></TabsContent>
  </Tabs></div>;

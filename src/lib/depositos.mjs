@@ -7,7 +7,10 @@ export const rates = Object.freeze([
 export function quote(base) {
   if (!Number.isInteger(base)) return null;
   const rate = rates.find(([min,max]) => base>=min && base<=max);
-  return rate ? {fee:rate[2], total:base+rate[2], transferFee:50, senderCost:base+rate[2]+50} : null;
+  if (!rate) return null;
+  const total=base+rate[2];
+  const transferFee=total>=500&&total<=1500000?50:null;
+  return {fee:rate[2],total,transferFee,senderCost:transferFee===null?null:total+transferFee};
 }
 export function periodBounds(date, period) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) throw new Error("Data inválida");

@@ -1,14 +1,35 @@
+-- Standalone rollout for the existing INUNDE call-center project. No legacy DDL.
+begin;
+create table public.ops_units (id uuid primary key default gen_random_uuid(), label text not null unique);
+create table public.ops_members (
+ user_id uuid primary key references auth.users(id) on delete cascade,
+ tenant_id uuid not null references public.ops_units,
+ role text not null check (role in ('admin','ceo','operations','call_center','finance','auditor')),
+ active boolean not null default true
+);
+alter table public.ops_units enable row level security;
+alter table public.ops_members enable row level security;
+revoke all on public.ops_units,public.ops_members from public,anon,authenticated;
+grant select (user_id,role,active) on public.ops_members to authenticated;
+create policy ops_own_membership on public.ops_members for select to authenticated using(user_id=auth.uid() and active);
+grant select,insert,update on public.ops_units,public.ops_members to service_role;
 -- INUNDE Ops: lançamento pelo call center e confirmação por pessoa distinta.
 create table public.ops_choices (
- id uuid primary key default gen_random_uuid(), tenant_id uuid not null references public.tenants,
+ id uuid primary key default gen_random_uuid(), tenant_id uuid not null references public.ops_units,
  kind text not null check (kind in ('partner','pickup','place','zone','rider')),
  label text not null check (length(btrim(label)) between 1 and 100),
  fee integer check (fee is null or (fee between 0 and 2000000 and kind='zone')),
  active boolean not null default true
 );
+alter table public.ops_choices add unique(id,tenant_id);
 create unique index ops_choices_name on public.ops_choices(tenant_id,kind,lower(btrim(label)));
+create table public.ops_rider_contacts (
+ choice_id uuid primary key, tenant_id uuid not null references public.ops_units,
+ phone text not null check (phone ~ '^[+]245[0-9]{9}$'),
+ foreign key(choice_id,tenant_id) references public.ops_choices(id,tenant_id) on delete cascade
+);
 create table public.ops_deposit_orders (
- id uuid primary key default gen_random_uuid(), tenant_id uuid not null references public.tenants,
+ id uuid primary key default gen_random_uuid(), tenant_id uuid not null references public.ops_units,
  service text check(service in ('icomida','ientrega','iloja')),
  channel text check(channel in ('app','fora_app')),
  settlement text check(settlement in ('rider_om','no_rider_deposit')),
@@ -16,9 +37,9 @@ create table public.ops_deposit_orders (
  delivery_fee integer not null check(delivery_fee between 0 and 2000000),
  base integer check(base between 1 and 2000000), om_fee integer,
  expected integer generated always as (base+om_fee) stored,
- transfer_fee integer generated always as (case when base is not null then 50 end) stored,
- sender_cost integer generated always as (case when base is not null then base+om_fee+50 end) stored,
- recorded_by uuid references public.profiles, created_at timestamptz not null default now(),
+ transfer_fee integer generated always as (case when base+om_fee between 500 and 1500000 then 50 end) stored,
+ sender_cost integer generated always as (case when base+om_fee between 500 and 1500000 then base+om_fee+50 end) stored,
+ recorded_by uuid, created_at timestamptz not null default now(),
  history_key text, unique(tenant_id,history_key),
  check ((history_key is null and service is not null and channel is not null and zone is not null
    and recorded_by is not null and settlement is not null
@@ -31,42 +52,30 @@ create table public.ops_deposit_events (
  id uuid primary key default gen_random_uuid(),
  order_id uuid not null references public.ops_deposit_orders,
  amount integer not null check(amount between 0 and 2011200),
- reference text, recorded_by uuid not null references public.profiles,
+ reference text, recorded_by uuid not null,
  created_at timestamptz not null default now(),
  check ((amount=0 and reference is null) or (amount>0 and reference is not null and length(reference) between 2 and 100)),
- tenant_id uuid not null references public.tenants
+ tenant_id uuid not null references public.ops_units
 );
 create index ops_deposit_events_order on public.ops_deposit_events(order_id);
 create unique index ops_deposit_ref on public.ops_deposit_events(tenant_id,reference) where reference is not null;
 
--- Prevent profile updates from granting a user a financial role or another tenant.
--- Non-privileged users can still change their normal profile fields.
-create function public.ops_guard_profile() returns trigger language plpgsql
-security definer set search_path = '' as $$
-begin
- if auth.uid() is not null then
-   if new.tenant_id is distinct from old.tenant_id or new.id is distinct from old.id then
-     raise exception 'Não é permitido alterar o identificador ou a organização.';
-   end if;
-   if new.role is distinct from old.role or new.status is distinct from old.status then
-     if not exists(select 1 from public.profiles p where p.id=auth.uid() and p.tenant_id=old.tenant_id
-       and p.role in ('admin','ceo') and p.status='active') then raise exception 'Acesso insuficiente.'; end if;
-   end if;
- end if;
- return new;
-end $$;
-create trigger ops_guard_profile before update on public.profiles
-for each row execute function public.ops_guard_profile();
-
 create function public.ops_deposit_tenant(roles text[]) returns uuid language sql stable
 security definer set search_path = '' as $$
- select tenant_id from public.profiles where id=auth.uid() and status='active' and role=any(roles)
+ select tenant_id from public.ops_members where user_id=auth.uid() and active and role=any(roles)
 $$;
+alter table public.ops_rider_contacts enable row level security;
+revoke all on public.ops_rider_contacts from public,anon,authenticated;
+grant select on public.ops_rider_contacts to authenticated;
+grant select,insert,update on public.ops_rider_contacts to service_role;
+create policy ops_contacts_staff on public.ops_rider_contacts for select to authenticated using
+ (tenant_id=public.ops_deposit_tenant(array['admin','ceo','call_center','operations']));
 alter table public.ops_choices enable row level security;
 alter table public.ops_deposit_orders enable row level security;
 alter table public.ops_deposit_events enable row level security;
 revoke all on public.ops_choices,public.ops_deposit_orders,public.ops_deposit_events from public,anon,authenticated;
-grant select on public.ops_choices,public.ops_deposit_orders,public.ops_deposit_events to authenticated;
+grant select on public.ops_choices,public.ops_deposit_orders to authenticated;
+grant select(order_id,amount) on public.ops_deposit_events to authenticated;
 grant select,insert,update on public.ops_choices,public.ops_deposit_orders,public.ops_deposit_events to service_role;
 create policy ops_choices_read on public.ops_choices for select to authenticated using
  (tenant_id=public.ops_deposit_tenant(array['admin','ceo','finance','call_center','operations','auditor']));
@@ -75,13 +84,16 @@ create policy ops_orders_read on public.ops_deposit_orders for select to authent
 create policy ops_events_read on public.ops_deposit_events for select to authenticated using
  (tenant_id=public.ops_deposit_tenant(array['admin','ceo','finance','call_center','operations','auditor']));
 
-create function public.ops_save_choice(p_kind text,p_label text,p_fee integer,p_active boolean) returns uuid
+create function public.ops_save_choice(p_kind text,p_label text,p_fee integer,p_active boolean,p_phone text default null) returns uuid
 language plpgsql security definer set search_path='' as $$
 declare tid uuid; out_id uuid;
 begin
  tid:=public.ops_deposit_tenant(case when p_kind in ('rider','zone')
   then array['admin','ceo','operations'] else array['admin','ceo','operations','call_center'] end);
  if tid is null then raise exception 'Acesso insuficiente.'; end if;
+ if p_phone is not null and (p_kind<>'rider' or p_phone !~ '^[+]245[0-9]{9}$') then
+   raise exception 'Número de telefone inválido.';
+ end if;
  if p_kind in ('partner','pickup','place') then
    insert into public.ops_choices(tenant_id,kind,label) values(tid,p_kind,btrim(p_label))
    on conflict(tenant_id,kind,lower(btrim(label))) do nothing returning id into out_id;
@@ -92,6 +104,10 @@ begin
    values(tid,p_kind,btrim(p_label),p_fee,p_active)
    on conflict(tenant_id,kind,lower(btrim(label))) do update
    set fee=coalesce(excluded.fee,ops_choices.fee),active=excluded.active returning id into out_id;
+ end if;
+ if p_kind='rider' and p_phone is not null then
+   insert into public.ops_rider_contacts(choice_id,tenant_id,phone) values(out_id,tid,p_phone)
+   on conflict(choice_id) do update set phone=excluded.phone;
  end if;
  return out_id;
 end $$;
@@ -149,23 +165,23 @@ end $$;
 
 create view public.ops_deposit_report with (security_invoker=true) as
  select o.id,o.tenant_id,o.day,o.service,o.channel,o.partner,o.pickup,o.place,o.zone,o.rider,o.delivery_fee,
- o.base,o.om_fee,o.transfer_fee,o.sender_cost,o.expected,case when o.settlement='rider_om' then e.received end received,
- case when o.settlement='rider_om' then greatest(o.expected-e.received,0) end missing,
- case when o.settlement='rider_om' then greatest(e.received-o.expected,0) end excess,
+ o.base,o.om_fee,o.transfer_fee,o.sender_cost,o.expected,case when o.settlement='rider_om' and e.n>0 then e.received end received,
+ case when o.settlement='rider_om' and e.n>0 then greatest(o.expected-e.received,0) end missing,
+ case when o.settlement='rider_om' and e.n>0 then greatest(e.received-o.expected,0) end excess,
  case when o.history_key is not null then 'Histórico'
       when o.settlement='no_rider_deposit' then 'Sem depósito do motoboy'
-      when e.n=0 then 'Pendente' when e.received=0 then 'Não encontrado'
+      when e.n=0 then 'A conferir' when e.received=0 then 'Não encontrado'
       when e.received<o.expected then 'Parcial' when e.received=o.expected then 'Confirmado' else 'Excedente' end state
  from public.ops_deposit_orders o
- cross join lateral (select coalesce(sum(amount),0) received,count(*) n from public.ops_deposit_events where order_id=o.id) e;
+ cross join lateral (select coalesce(sum(amount),0) received,count(order_id) n from public.ops_deposit_events where order_id=o.id) e;
 revoke all on public.ops_deposit_report from public,anon,authenticated;
 grant select on public.ops_deposit_report to authenticated;
 
-revoke all on function public.ops_guard_profile() from public,anon,authenticated;
 revoke all on function public.ops_deposit_tenant(text[]) from public,anon,authenticated;
-revoke all on function public.ops_save_choice(text,text,integer,boolean) from public,anon,authenticated;
+revoke all on function public.ops_save_choice(text,text,integer,boolean,text) from public,anon,authenticated;
 revoke all on function public.ops_create_deposit_order(text,text,text,date,uuid,uuid,uuid,uuid,uuid,integer,integer) from public,anon,authenticated;
 revoke all on function public.ops_confirm_deposit(uuid,integer,text) from public,anon,authenticated;
-grant execute on function public.ops_deposit_tenant(text[]), public.ops_save_choice(text,text,integer,boolean),
+grant execute on function public.ops_deposit_tenant(text[]), public.ops_save_choice(text,text,integer,boolean,text),
  public.ops_create_deposit_order(text,text,text,date,uuid,uuid,uuid,uuid,uuid,integer,integer),
  public.ops_confirm_deposit(uuid,integer,text) to authenticated;
+commit;

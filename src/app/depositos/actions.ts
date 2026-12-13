@@ -22,10 +22,13 @@ async function rpc(name:string,params:Record<string,string|number|boolean|null>)
  return {message:"Registo guardado."};
 }
 export async function saveChoice(_:Result,form:FormData):Promise<Result>{
- const v=z.object({kind:choiceKinds,label:z.string().trim().min(1).max(100),fee:money.or(z.literal("")).default(""),active:z.enum(["on","off"])}).safeParse(Object.fromEntries(form));
+ const v=z.object({kind:choiceKinds,label:z.string().trim().min(1).max(100),phone:z.string().trim().max(24).optional(),fee:money.or(z.literal("")).default(""),active:z.enum(["on","off"])}).safeParse(Object.fromEntries(form));
  if(!v.success)return fail("Confere o tipo, o nome e a taxa.");
  const d=v.data;
- return rpc("ops_save_choice",{p_kind:d.kind,p_label:d.label,p_fee:d.kind==="zone"&&d.fee!==""?d.fee:null,p_active:d.active==="on"});
+ const raw=d.phone?.replace(/[\s()-]/g,"")??"";
+ const phone=/^[0-9]{9}$/.test(raw)?"+245"+raw:raw;
+ if(phone&&(d.kind!=="rider"||!/^\+245[0-9]{9}$/.test(phone)))return fail("Indica um telefone válido da Guiné-Bissau.");
+ return rpc("ops_save_choice",{p_kind:d.kind,p_label:d.label,p_fee:d.kind==="zone"&&d.fee!==""?d.fee:null,p_active:d.active==="on",p_phone:phone||null});
 }
 export async function saveOrder(_:Result,form:FormData):Promise<Result>{
  const v=z.object({service:z.enum(["icomida","ientrega","iloja"]),channel:z.enum(["app","fora_app"]),settlement:z.enum(["rider_om","no_rider_deposit"]),day:z.string().regex(/^\d{4}-\d{2}-\d{2}$/),partner:uuid.or(z.literal("")).default(""),pickup:uuid.or(z.literal("")).default(""),place:uuid,zone:uuid,rider:uuid,fee:money,base:money.or(z.literal("")).default("")}).safeParse(Object.fromEntries(form));

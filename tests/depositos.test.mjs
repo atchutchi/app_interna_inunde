@@ -3,7 +3,14 @@ import assert from "node:assert/strict";
 import {rates,quote,periodBounds,csvCell} from "../src/lib/depositos.mjs";
 test("tarifa somada e limites inclusivos dos 12 escalões",()=>{
   assert.equal(rates.length,12);
-  for(const [min,max,fee] of rates) for(const n of [min,max]) assert.deepEqual(quote(n),{fee,total:n+fee,transferFee:50,senderCost:n+fee+50});
+  for(const [min,max,fee] of rates) for(const n of [min,max]) {
+    const total=n+fee; const estimate=total>=500&&total<=1500000;
+    assert.deepEqual(quote(n),{fee,total,transferFee:estimate?50:null,senderCost:estimate?total+50:null});
+  }
+  assert.equal(quote(374).transferFee,null);
+  assert.equal(quote(375).transferFee,50);
+  assert.equal(quote(1490400).transferFee,50);
+  assert.equal(quote(1490401).transferFee,null);
   assert.deepEqual(quote(1750),{fee:125,total:1875,transferFee:50,senderCost:1925});
   for(const n of [0,-1,2500.5,NaN,2000001]) assert.equal(quote(n),null);
 });

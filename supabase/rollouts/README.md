@@ -1,0 +1,9 @@
+# INUNDE Ops on the existing call-center Supabase
+
+Run only `20261213_depositos_call_center.sql` in the selected call-center project, not the starter migrations in the parent directory. Before applying, verify the target, save a restorable backup privately and stage the rollout. This transaction creates only `ops_*` objects. It does not modify the existing profiles, enum, call-center tasks or their policies. No staff memberships, live contacts or sample data are included.
+
+Use verified existing Auth user IDs for the two distinct people (or approved existing team accounts). Add one active membership per account to the same verified `ops_units` record, with separate `call_center` and `finance` roles. Finance is a role internal to the deposit module, not an alteration to the main project’s roles. Do not change public signup settings or send invitations without authorisation. Use the project URL and publishable key only, never a service-role key in the frontend.
+
+Deploy the approved branch with `INUNDE_DEPOSIT_ONLY=1`. This exposes only the deposit routes (+ required static resources) and prevents legacy prototype screens from operating against the existing project. With a test pair, verify the existing app continues to work, new sign-in, role isolation, credit check by a second person, a partial payment, export and absence of contacts in exported data. Import private validated catalogues and historical rows separately, targeting the verified new unit. Historical records must never create debt. Record the counts and review unresolved matches before operational use.
+
+The 50 FCFA is the estimate for sending a national Orange Money transfer of 500–1,500,000 FCFA; the separate withdrawal allowance is added to the base under INUNDE's rule. Only show a specific shortfall after Finance checks the credit. No money is transferred by the app.
