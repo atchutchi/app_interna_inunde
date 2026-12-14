@@ -1,3 +1,4 @@
+import Link from "next/link";
 import type { Metadata } from "next";
 import { FileText, Download } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -46,6 +47,7 @@ export default function ReportsPage() {
         <p className="text-sm text-muted-foreground">Exportar dados e análises por período</p>
       </div>
 
+      <Button asChild><Link href="/depositos?period=month">Relatórios de entregas e depósitos Orange Money</Link></Button>
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
         {REPORT_TYPES.map((report) => (
           <Card

@@ -24,11 +24,11 @@ import type { DeliveryStatus, DeliverySource, VerticalType } from "@/types/app.t
 export const metadata: Metadata = { title: "Detalhe da Entrega" };
 
 interface PageProps {
-  params: { id: string };
+  params: Promise<{ id: string }>;
 }
 
 export default async function DeliveryDetailPage({ params }: PageProps) {
-  const delivery = await getDeliveryById(params.id);
+  const delivery = await getDeliveryById((await params).id);
 
   if (!delivery) notFound();
 
