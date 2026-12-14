@@ -22,7 +22,7 @@ import type { RiderStatus } from "@/types/app.types";
 export const metadata: Metadata = { title: "Perfil do Motoboy" };
 
 interface PageProps {
-  params: { id: string };
+  params: Promise<{ id: string }>;
 }
 
 const STATUS_LABELS: Record<RiderStatus, string> = {
@@ -32,7 +32,7 @@ const STATUS_LABELS: Record<RiderStatus, string> = {
 };
 
 export default async function RiderDetailPage({ params }: PageProps) {
-  const rider = await getRiderById(params.id);
+  const rider = await getRiderById((await params).id);
 
   if (!rider) notFound();
 

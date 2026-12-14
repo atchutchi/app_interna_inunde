@@ -23,11 +23,11 @@ import type { PartnerType, PartnerStatus } from "@/types/app.types";
 export const metadata: Metadata = { title: "Perfil do Parceiro" };
 
 interface PageProps {
-  params: { id: string };
+  params: Promise<{ id: string }>;
 }
 
 export default async function PartnerDetailPage({ params }: PageProps) {
-  const partner = await getPartnerById(params.id);
+  const partner = await getPartnerById((await params).id);
 
   if (!partner) notFound();
 

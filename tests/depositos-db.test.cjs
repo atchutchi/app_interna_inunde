@@ -74,6 +74,8 @@ test("PostgreSQL: roles, tenant, fee, partial receipt and unique Orange Money re
  await check(o,1500,"Ref-1"); assert.equal((await report(o)).state,"Parcial");
  assert.equal(Number((await report(o)).missing),375);
  await assert.rejects(check(o2,375," ref-1 "),/já foi registada/);
+ assert.equal((await report(o2)).state,"A conferir");
+ assert.equal(Number((await report(o)).received),1500);
  await check(o,375,"Ref-2"); assert.equal((await report(o)).state,"Confirmado");
  await who(ids.call);assert.equal((await report(o)).state,"Confirmado");
  await db.exec("reset role");
