@@ -28,10 +28,10 @@ export default async function Page({searchParams}:{searchParams:Promise<Record<s
    }
  }catch(error){problem=error instanceof Error?error.message:"Não foi possível carregar os dados.";}
  return <main className={geist.className+" mx-auto max-w-screen-2xl space-y-5 px-3 py-5 sm:px-7"}>
-  <header className="rounded-2xl bg-[#080B1F] px-5 py-5 text-white sm:px-7">
-   <div className="flex items-center gap-3"><Image src="/inunde/logo.png" alt="INUNDE" width={76} height={32} className="h-8 w-[76px] rounded bg-white object-contain p-1"/><div className="text-xs font-semibold uppercase tracking-widest text-[#5BE28C]">Tesouraria de entregas</div></div>
+  <header className="rounded-[1.75rem] bg-black px-5 py-5 text-white sm:px-7">
+   <div className="flex items-center gap-3"><Image src="/inunde/simbolo.png" alt="" width={42} height={42} className="rounded-[26%] bg-white p-1"/><Image src="/inunde/inunde.png" alt="INUNDE" width={98} height={34} className="w-[98px] object-contain"/><div className="text-xs font-semibold uppercase tracking-widest text-[#79DEA7]">Tesouraria de entregas</div></div>
    <h1 className="mt-2 text-2xl font-bold sm:text-3xl">Controlo de depósitos</h1>
-   <p className="mt-2 max-w-2xl text-sm text-[#D8DCE7]">Do registo no call center à confirmação no Orange Money. iComida, iEntrega e iLoja.</p>
+   <p className="mt-2 max-w-2xl text-sm text-[#BEBEBE]">Do registo no call center à confirmação no Orange Money. iComida, iEntrega e iLoja.</p>
    {role==="admin"&&<Link href="/depositos/utilizadores" className="mt-3 inline-block text-sm underline">Gerir utilizadores</Link>}
    <form action={signOutOps}><button className="mt-3 text-sm underline">Terminar sessão</button></form>
   </header>
